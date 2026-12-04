@@ -28,6 +28,15 @@ public static class StreakRules
         return Math.Max(0, today.DayNumber - lastActive.DayNumber - 1);
     }
 
+    /// <summary>
+    /// Başkalarına gösterilecek seri: son oyun bugün ya da dünse kayıttaki
+    /// sayı, değilse 0. Seri gece yarısı değil kullanıcı geri dönünce
+    /// kırıldığı için bırakmış birinin kaydı eski sayıyı tutuyor (ligde
+    /// "30 gün" görünmesin diye).
+    /// </summary>
+    public static int LiveStreak(int currentStreak, DateOnly lastActiveDate, DateOnly today) =>
+        currentStreak > 0 && lastActiveDate >= today.AddDays(-1) ? currentStreak : 0;
+
     public static bool CanCoverWithFreezes(int missedDays, int freezeCount)
     {
         return missedDays > 0 && freezeCount >= missedDays;

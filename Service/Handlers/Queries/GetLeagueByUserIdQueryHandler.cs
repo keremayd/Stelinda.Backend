@@ -36,6 +36,7 @@ public class GetLeagueByUserIdQueryHandler : IRequestHandler<GetLeagueByUserIdRe
     public async Task<LeagueProgressResponse> Handle(GetLeagueByUserIdRequest request, CancellationToken cancellationToken)
     {
         await UserLeagueProgressSchemaHelper.EnsureCreatedAsync(_context, cancellationToken);
+        await UserDailyActivitySchemaHelper.EnsureCreatedAsync(_context, cancellationToken);
 
         var utcNow = DateTime.UtcNow;
         var seasonKey = LeagueRules.GetCurrentSeasonKey(utcNow);
@@ -111,18 +112,31 @@ public class GetLeagueByUserIdQueryHandler : IRequestHandler<GetLeagueByUserIdRe
             .Select(p => new { p.UserId, p.Points })
             .ToListAsync(cancellationToken);
 
-        var userIds = rows.Select(r => r.UserId).ToList();
+        var userIds = rows.Select(r => r.UserId).Append(userId).Distinct().ToList();
+        // Yalnız görünen ad; eski kayıtlardaki soyad gösterilmez.
         var names = await _context.Users
             .AsNoTracking()
             .Where(u => userIds.Contains(u.Id))
-            .Select(u => new { u.Id, u.FirstName, u.LastName, u.ProfilePhoto })
+            .Select(u => new { u.Id, u.FirstName, u.ProfilePhoto })
             .ToDictionaryAsync(u => u.Id, cancellationToken);
+
+        var today = StreakRules.GetIstanbulDate(DateTime.UtcNow);
+        var streaks = await _context.UserStreaks
+            .AsNoTracking()
+            .Where(s => userIds.Contains(s.UserId))
+            .Select(s => new { s.UserId, s.CurrentStreak, s.LastActiveDate })
+            .ToListAsync(cancellationToken);
+        var liveStreaks = streaks
+            .GroupBy(s => s.UserId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.Max(s => StreakRules.LiveStreak(s.CurrentStreak, s.LastActiveDate, today)));
 
         var entries = rows
             .Select((row, index) =>
             {
                 names.TryGetValue(row.UserId, out var name);
-                var displayName = $"{name?.FirstName} {name?.LastName}".Trim();
+                var displayName = (name?.FirstName ?? string.Empty).Trim();
 
                 return new LeagueLeaderboardEntryResponse
                 {
@@ -134,6 +148,7 @@ public class GetLeagueByUserIdQueryHandler : IRequestHandler<GetLeagueByUserIdRe
                     Points = row.Points,
                     IsCurrentUser = row.UserId == userId,
                     ProfilePhotoUrl = _buildPhotoUrl(name?.ProfilePhoto),
+                    StreakDays = liveStreaks.GetValueOrDefault(row.UserId),
                 };
             })
             .Where(entry => !hidden.Contains(entry.UserId))
@@ -142,13 +157,8 @@ public class GetLeagueByUserIdQueryHandler : IRequestHandler<GetLeagueByUserIdRe
 
         if (!entries.Any(e => e.IsCurrentUser))
         {
-            var currentUser = await _context.Users
-                .AsNoTracking()
-                .Where(u => u.Id == userId)
-                .Select(u => new { u.FirstName, u.LastName, u.ProfilePhoto })
-                .FirstOrDefaultAsync(cancellationToken);
-            var currentDisplayName =
-                $"{currentUser?.FirstName} {currentUser?.LastName}".Trim();
+            names.TryGetValue(userId, out var currentUser);
+            var currentDisplayName = (currentUser?.FirstName ?? string.Empty).Trim();
 
             entries.Add(new LeagueLeaderboardEntryResponse
             {
@@ -160,6 +170,7 @@ public class GetLeagueByUserIdQueryHandler : IRequestHandler<GetLeagueByUserIdRe
                 Points = leagueProgress.Points,
                 IsCurrentUser = true,
                 ProfilePhotoUrl = _buildPhotoUrl(currentUser?.ProfilePhoto),
+                StreakDays = liveStreaks.GetValueOrDefault(userId),
             });
         }
 
