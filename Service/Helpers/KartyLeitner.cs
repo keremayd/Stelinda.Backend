@@ -73,4 +73,16 @@ public static class KartyLeitner
     /// <inheritdoc cref="DueForReview"/>
     public static bool IsDueForReview(int box, DateTime? dueDate, DateTime utcNow) =>
         box > 0 && dueDate <= utcNow;
+
+    /// <summary>
+    /// Kelimenin tekrarı <paramref name="day"/> gününde (İstanbul) doğru
+    /// bilindi mi. Son tekrarın anı ayrıca saklanmıyor ama vadeden çıkıyor:
+    /// doğru tekrar vadeyi o andan kutunun aralığı kadar ileri atar
+    /// (<see cref="NextDue"/>). Kutu 1 sayılmaz: ilk test de yanlış tekrar da
+    /// kutuyu 1'e koyar, doğru bilinmiş bir tekrar anlatmaz. Günün tekrarı
+    /// durağının "bugünkü bitti" hâli bunu kullanır.
+    /// </summary>
+    public static bool ReviewedOn(int box, DateTime? dueDate, DateOnly day) =>
+        box >= 2 && dueDate is DateTime due &&
+        IstanbulDay.DateOf(due.AddDays(-IntervalOf(box))) == day;
 }

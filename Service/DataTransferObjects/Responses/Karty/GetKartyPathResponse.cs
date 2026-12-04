@@ -18,6 +18,19 @@ public class GetKartyPathResponse
     /// <c>path/{userId}/unlock/acknowledge</c> ile kapatır.
     /// </summary>
     public int? PendingUnlockSequence { get; set; }
+
+    /// <summary>
+    /// Şu an vadesi gelmiş tekrar sayısı, bütün ünitelerden. Günün tekrarı
+    /// durağı bundan açılır (biletsiz, 15'erli tur; 4 Ara 2026).
+    /// </summary>
+    public int DueReviewCount { get; set; }
+
+    /// <summary>
+    /// Bugün (İstanbul günü) vadesinde doğru bilinen tekrar var mı:
+    /// vadesi gelen kalmadıysa durak "bugünkü bitti" der, yoksa "bugün
+    /// tekrar yok" (<c>KartyLeitner.ReviewedOn</c>).
+    /// </summary>
+    public bool ReviewedToday { get; set; }
 }
 
 public class KartyPathUnitResponse

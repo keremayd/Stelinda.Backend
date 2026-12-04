@@ -152,13 +152,21 @@ public static class KartyScheduler
             : await DeckStateAsync(context, units, game, seenKartyIds, cancellationToken);
 
         // 1 — Tekrar. Oyun bilgisi varsa payla sınırlı ve destenin
-        // kelimeleriyle sırayla; yoksa hepsi önce.
+        // kelimeleriyle sırayla; yoksa hepsi önce. Deste oyununun payı borca
+        // bağlı: vadesi gelenlerin tamamı sayılır (aday penceresi değil).
+        var quota = game is null
+            ? 0
+            : game.ReviewQuotaFor(game.IsReviewGame || game.Reinforce
+                ? 0
+                : await learnings
+                    .Where(KartyLeitner.DueForReview(utcNow))
+                    .CountAsync(cancellationToken));
         var reviewTurn = game is null
             ? dueIds.Count > 0
             : KartyDeckRules.IsReviewTurn(
                 dueIds.Count,
                 game.ReviewsServed,
-                game.ReviewQuota,
+                quota,
                 // Tekrar oyununda deste yok; tekrarlar pay dolana kadar gelir.
                 deckWorkLeft: !game.IsReviewGame &&
                               (untestedIds.Count > 0 || deck.Unseen.Count > 0),

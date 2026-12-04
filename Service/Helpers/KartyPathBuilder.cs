@@ -70,7 +70,14 @@ public static class KartyPathBuilder
         var reviews = learnings.Count(item =>
             KartyLeitner.IsDueForReview(item.Box, item.DueDate, utcNow));
 
-        var response = new GetKartyPathResponse { DeckSize = KartyDeckRules.Size };
+        var today = IstanbulDay.DateOf(utcNow);
+        var response = new GetKartyPathResponse
+        {
+            DeckSize = KartyDeckRules.Size,
+            DueReviewCount = reviews,
+            ReviewedToday = learnings.Any(item =>
+                KartyLeitner.ReviewedOn(item.Box, item.DueDate, today)),
+        };
         KartyPathStepResponse? current = null;
 
         for (var i = 0; i < units.Count; i++)
@@ -179,7 +186,9 @@ public static class KartyPathBuilder
         {
             current.ReviewCount = Math.Min(
                 reviews,
-                KartyDeckRules.ReviewQuota(deckGame: current.Deck is not null));
+                KartyDeckRules.ReviewQuota(
+                    deckGame: current.Deck is not null,
+                    backlog: reviews));
         }
 
         AssignUnitStates(response);

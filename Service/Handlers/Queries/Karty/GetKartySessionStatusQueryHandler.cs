@@ -43,7 +43,11 @@ public class GetKartySessionStatusQueryHandler
         var unit = await _context.KartyUnits
             .AsNoTracking()
             .FirstOrDefaultAsync(item => item.Sequence == request.UnitSequence, cancellationToken);
-        var quota = KartyDeckRules.ReviewQuota(deckGame: request.Deck is int);
+        // Pay oyun başındaki borca bağlı: cevaplananlar artık vadeli değil,
+        // geri eklenir ki pay oyunun ortasında küçülmesin.
+        var quota = KartyDeckRules.ReviewQuota(
+            deckGame: request.Deck is int,
+            backlog: dueReviews + request.ReviewsAnswered);
         if (unit is null)
         {
             return new GetKartySessionStatusResponse
