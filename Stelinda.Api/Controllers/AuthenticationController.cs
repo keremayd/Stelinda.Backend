@@ -15,6 +15,7 @@ using Service.DataTransferObjects.Requests;
 using Service.DataTransferObjects.Requests.Authentication;
 using Service.DataTransferObjects.Responses;
 using Service.Handlers.Commands;
+using Service.Helpers;
 using Stelinda.Api.Media;
 
 namespace Stelinda.Api.Controllers;
@@ -70,15 +71,17 @@ public class AuthenticationController : ControllerBase
                 return BadRequest(new ApiResponse<string> { Message = "Yalnız JPEG ya da PNG fotoğraf yüklenebilir." });
         }
 
-        var name = request.FirstName + request.LastName;
-        var slug = name.ToSluggedUsername(); 
+        // Tek alan: görünen ad (4 Ara 2026). Eski uygulama soyadı da
+        // gönderiyor; saklanmaz, ligde yalnız görünen ad görünür.
+        var name = DisplayNameRules.Require(request.FirstName);
+        var slug = DisplayNameRules.Slug(name, request.Email);
 
         var registerUserRequest = new RegisterUserRequest()
         {
             UserNickname = slug,
             UserName= slug,
-            FirstName = request.FirstName,
-            LastName  = request.LastName,
+            FirstName = name,
+            LastName  = string.Empty,
             Password  =  request.Password,
             Email = request.Email,
             PhoneNumber = request.PhoneNumber,
@@ -151,9 +154,11 @@ public class AuthenticationController : ControllerBase
         if (getUserByEmailResponse.User == null)
         {
             // 2.2 Kayıt işlemi
-            var slug = payload.Name.ToSluggedUsername(); 
+            // Google hesabındaki adın yalnız ilk kısmı görünen ad olur; soyad saklanmaz.
+            var name = DisplayNameRules.FromProvider(payload.GivenName, payload.Name);
+            var slug = DisplayNameRules.Slug(name, payload.Email);
             
-            var registeredUser = await _mediator.Send(new RegisterUserRequest() { Email = payload.Email, UserName = slug, FirstName = payload.GivenName, LastName = payload.FamilyName, UserNickname = slug , Roles = new List<string>(){"User"}});
+            var registeredUser = await _mediator.Send(new RegisterUserRequest() { Email = payload.Email, UserName = slug, FirstName = name, LastName = string.Empty, UserNickname = slug , Roles = new List<string>(){"User"}});
             
             // 2.3 Profil fotoğrafı Google'dan; yoksa ya da inmezse hesap
             // fotoğrafsız açılır (önceden 500 veriyordu, hesap yarım kalıyordu).
@@ -232,7 +237,7 @@ public class AuthenticationController : ControllerBase
         {
             UserId = user.Id,
             FirstName = user.FirstName!,
-            LastName = user.LastName!,
+            LastName = string.Empty,
             DisplayName = user.DisplayName,
             ProfilePhotoUrl = photoSignedUrl,
             UserName = user.UserName!,

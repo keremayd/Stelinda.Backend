@@ -15,13 +15,18 @@ public class User : IdentityUser
     [Column("user_nickname")]
     public string UserNickname { get; set; } = string.Empty;
     
+    /// <summary>
+    /// Görünen ad (4 Ara 2026'dan beri tek alan; bkz. <c>DisplayNameRules</c>).
+    /// Kolon adı eskiden kalma.
+    /// </summary>
     [Column("firstname")]
     public string? FirstName { get; set; } = string.Empty;
     
+    /// <summary>Eski kayıtlardan kalan soyad: yeni kayıtta boş, hiçbir yerde gösterilmez.</summary>
     [Column("lastname")]
     public string? LastName { get; set; } = string.Empty;
     
-    public string DisplayName => $"{FirstName} {LastName}";
+    public string DisplayName => (FirstName ?? string.Empty).Trim();
     
     [Column("profilephoto")]
     public string? ProfilePhoto { get; set; } = string.Empty;

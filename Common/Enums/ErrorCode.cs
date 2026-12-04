@@ -102,4 +102,7 @@ public enum ErrorCode
 
     [Description("Apple işlemi doğrulanamadı! sebep = {0}")]
     AppleTransactionInvalid = 4133,
+
+    [Description("Görünen ad geçersiz! sebep = {0}")]
+    DisplayNameInvalid = 4134,
 }

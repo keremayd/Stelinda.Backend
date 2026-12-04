@@ -65,15 +65,16 @@ public class AppleLoginCommandHandler : IRequestHandler<AppleLoginRequest, Apple
         user = await _userManager.FindByEmailAsync(identity.Email);
         if (user == null)
         {
-            var name = $"{request.GivenName} {request.FamilyName}".Trim();
-            var slug = (name.Length > 0 ? name : identity.Email.Split('@')[0]).ToSluggedUsername();
+            // Yalnız ilk ad görünen ad olur; soyad saklanmaz.
+            var name = DisplayNameRules.FromProvider(request.GivenName, null);
+            var slug = DisplayNameRules.Slug(name, identity.Email);
             var registered = await _mediator.Send(new RegisterUserRequest
             {
                 Email = identity.Email,
                 UserName = slug,
                 UserNickname = slug,
-                FirstName = request.GivenName?.Trim() ?? string.Empty,
-                LastName = request.FamilyName?.Trim() ?? string.Empty,
+                FirstName = name,
+                LastName = string.Empty,
                 Roles = new List<string> { "User" },
             }, cancellationToken);
             user = registered.User!;

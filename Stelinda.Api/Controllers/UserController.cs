@@ -93,6 +93,24 @@ public class UserController : ControllerBase
         return Ok(new ApiResponse<UpdateUserLanguageResponse> { Data = response });
     }
 
+    /// <summary>
+    /// Görünen adın değişmesi (profildeki kalem; 4 Ara 2026). Ligde
+    /// başkalarına yalnız bu ad görünür. Yalnız token sahibi.
+    /// </summary>
+    [HttpPut("{id}/display-name")]
+    public async Task<ActionResult<ApiResponse<UpdateDisplayNameResponse>>> UpdateDisplayName(
+        [FromRoute] string id,
+        [FromBody] UpdateDisplayNameBody body)
+    {
+        var response = await _mediator.Send(new UpdateDisplayNameRequest
+        {
+            UserId = id,
+            DisplayName = body.DisplayName,
+        });
+
+        return Ok(new ApiResponse<UpdateDisplayNameResponse> { Data = response });
+    }
+
     [Authorize]
     [HttpGet("{id}/word-collection")]
     public async Task<ActionResult<ApiResponse<GetWordCollectionResponse>>> GetWordCollection(
@@ -248,6 +266,7 @@ public class UserController : ControllerBase
             {
                 UserId = id,
                 UserNickname = getScoreByIdResponse.UserNickname,
+                DisplayName = getScoreByIdResponse.DisplayName,
                 Score = getScoreByIdResponse.Score,
                 Experience = getScoreByIdResponse.Experience,
                 Lives = getLivesByIdResponse.Lives,
@@ -342,6 +361,12 @@ public class UserController : ControllerBase
         });
     }
 
+}
+
+/// <summary>Görünen ad gövdesi: <c>{"displayName": "Deniz"}</c>.</summary>
+public class UpdateDisplayNameBody
+{
+    public string DisplayName { get; set; } = string.Empty;
 }
 
 /// <summary>Ana dil gövdesi: <c>{"nativeLanguage": "sq"}</c>.</summary>

@@ -29,7 +29,7 @@ public class GetScoreByIdQueryHandler : IRequestHandler<GetScoreByIdRequest, Get
         await UserScoreSchemaHelper.EnsureCreatedAsync(_context, cancellationToken);
 
         var user = await _genericRepository.FirstAsync(u => u.Id == request.UserId,
-            user => new User() { Id = user.Id, UserScore = user.UserScore});
+            user => new User() { Id = user.Id, FirstName = user.FirstName, UserScore = user.UserScore});
 
         if (user is null)
         {
@@ -40,6 +40,7 @@ public class GetScoreByIdQueryHandler : IRequestHandler<GetScoreByIdRequest, Get
         return new GetScoreWithLivesByIdResponse()
         {
             UserId = user.Id,
+            DisplayName = user.DisplayName,
             Score = user.UserScore.Score,
             Experience = user.UserScore.Experience,
         };

@@ -9,6 +9,12 @@ public class GetScoreWithLivesByIdResponse
     public string UserNickname { get; set; } = string.Empty;
 
     /// <summary>
+    /// Görünen ad. Uygulama açılışta cihazdaki kopyayı bununla tazeler: ad
+    /// başka cihazda değişmiş ya da eski oturumda "Ad Soyad" kalmış olabilir.
+    /// </summary>
+    public string DisplayName { get; set; } = string.Empty;
+
+    /// <summary>
     /// Eski zorluk termostatı. 4 Kas 2026'dan beri hiçbir şeyi belirlemiyor ve
     /// oynatılmıyor (içerik Karty Yolu üniteleriyle açılıyor); alan istemci
     /// modelleri kırılmasın diye duruyor. Kullanıcıya gösterilmez.
