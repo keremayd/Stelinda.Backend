@@ -74,7 +74,13 @@ public class GetKartyByScoreQueryHandler : IRequestHandler<GetKartyByScoreReques
                 item => item.UserId == request.UserId && item.KartyId == karty.KartyId,
                 cancellationToken);
 
-        var mode = KartyPresentationPolicy.Decide(learning, !string.IsNullOrEmpty(karty.AudioUrl));
+        // Günün tekrarında soru tipi kartın oyundaki sırasından gelir; kutuya
+        // göre hep artikel soruluyordu (`KartyPresentationPolicy.ForReviewTurn`).
+        int? reviewTurn = pick.Stage == "review" && game is { IsReviewGame: true }
+            ? game.ReviewsServed
+            : null;
+        var mode = KartyPresentationPolicy.Decide(
+            learning, !string.IsNullOrEmpty(karty.AudioUrl), reviewTurn);
 
         var response = new GetKartyByScoreResponse
         {
