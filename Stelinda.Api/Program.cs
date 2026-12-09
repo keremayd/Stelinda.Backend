@@ -5,6 +5,7 @@ using Stelinda.Api.Filters;
 using AwsService.Extensions;
 using Common.Options;
 using Stelinda.Api.Middlewares;
+using Stelinda.Api.Warmup;
 using Postgres.Extensions;
 using Service.Extensions;
 using Service.Handlers.Queries;
@@ -23,6 +24,11 @@ builder.Configuration
     .AddEnvironmentVariables()
     .AddCommandLine(args);
 
+// Soğuk açılışta Neon'u uyandırıp ilk bağlantıyı .NET kalkarken açar; ilk
+// istek bunu beklemesin (bkz. DatabaseWarmup).
+var warmupConnectionString = builder.Configuration["PostgresOptions:StelindaConnectionString"];
+if (!string.IsNullOrEmpty(warmupConnectionString)) DatabaseWarmup.Start(warmupConnectionString);
+
 // Add services to the container.
 builder.Services.AddIdentity();
 Console.WriteLine("[startup] identity registered");
@@ -31,6 +37,7 @@ Console.WriteLine("[startup] jwt registered");
 builder.Services
     .AddPostgres(builder.Configuration)
     .AddAwsS3Service(builder.Configuration);
+builder.Services.AddHostedService<DatabaseWarmupService>();
 Console.WriteLine("[startup] postgres/aws registered");
 
 // İçerik girişi ucunun paylaşılan anahtarı. Bölüm yoksa anahtar boş kalır ve
