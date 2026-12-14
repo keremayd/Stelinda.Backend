@@ -20,13 +20,21 @@ namespace Stelinda.Api.Warmup;
 /// İstekler ısınmayı beklemez: ısınma bitmeden gelen istek aynı işi kendisi
 /// yapar (bağlantı havuzu ortak, şema yardımcıları kilitli ve süreç başına
 /// bir kez). Isınma hatası uygulamayı durdurmaz, yalnız loga düşer.
+///
+/// Cloud Run işlemciyi yalnız istek sürerken verir. İstek almayan örnekte
+/// (soğuk açılışta Cloud Run çoğu zaman iki örnek açıyor) ısınma aç kalır:
+/// ilk bağlantı 20–55 sn sonra zaman aşımına düşer, EF sorgusu ancak örnek
+/// kapanırken çalışır ve iptal edilirken EF loga
+/// <c>fail: ...Database.Connection[20004]</c> yazar (14 Ara 2026, her
+/// kapanışta). İlk bağlantı kurulamadıysa ya da sunucu kapanıyorsa ısınmanın
+/// geri kalanı yapılmaz.
 /// </summary>
 public static class DatabaseWarmup
 {
-    private static Task _firstConnection = Task.CompletedTask;
+    private static Task<bool> _firstConnection = Task.FromResult(false);
 
-    /// İlk bağlantı hazır olunca biter (hata da olsa).
-    internal static Task FirstConnection => _firstConnection;
+    /// İlk bağlantı denemesi bitince tamamlanır: bağlantı kurulduysa true.
+    internal static Task<bool> FirstConnection => _firstConnection;
 
     /// Neon'u uyandırır ve havuza ilk bağlantıyı açar. EF aynı bağlantı
     /// dizesiyle aynı havuzu kullanır. Program'ın başında, servisler
@@ -43,11 +51,13 @@ public static class DatabaseWarmup
                 await using var command = new NpgsqlCommand("SELECT 1", connection);
                 await command.ExecuteScalarAsync();
                 Console.WriteLine($"[warmup] database connection ready in {watch.ElapsedMilliseconds} ms");
+                return true;
             }
             catch (Exception ex)
             {
                 Console.WriteLine(
                     $"[warmup] database connection failed after {watch.ElapsedMilliseconds} ms: {ex.GetType().Name}: {ex.Message}");
+                return false;
             }
         });
     }
@@ -84,7 +94,17 @@ public sealed class DatabaseWarmupService : BackgroundService
             _ = context.Model;
             var modelMs = watch.ElapsedMilliseconds;
 
-            await DatabaseWarmup.FirstConnection;
+            // Bağlantı kurulamadıysa (çoğunlukla istek almayan, işlemcisiz
+            // örnek) devam etmek yalnız loga hata yazar; ilk istek işi kendisi
+            // yapar.
+            if (!await DatabaseWarmup.FirstConnection)
+            {
+                Console.WriteLine("[warmup] skipped: no database connection");
+                return;
+            }
+            // Model kurulumu işlemcisiz örnekte dakikalar sürebilir; o arada
+            // sunucu kapanmaya başladıysa sorgu iptal edilecek, hiç başlama.
+            cancellationToken.ThrowIfCancellationRequested();
 
             // EF'in sorgu hattını derletir. Kişisel veri taşımayan tablo.
             await context.Karty
