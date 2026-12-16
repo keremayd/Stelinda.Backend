@@ -10,16 +10,19 @@ using Postgres.Abstractions;
 using Postgres.Models;
 using Service.DataTransferObjects.Requests;
 using Service.DataTransferObjects.Responses;
+using Service.Helpers;
 
 namespace Service.Handlers.Commands;
 
 public class RegisterUserCommandHandler : IRequestHandler<RegisterUserRequest, RegisterUserResponse>
 {
     private readonly UserManager<User> _userManager;
+    private readonly ServerAnalytics _analytics;
 
-    public RegisterUserCommandHandler(UserManager<User> userManager)
+    public RegisterUserCommandHandler(UserManager<User> userManager, ServerAnalytics analytics)
     {
         _userManager = userManager;
+        _analytics = analytics;
     }
 
     private async Task CreateUserAsync(User user)
@@ -78,6 +81,10 @@ public class RegisterUserCommandHandler : IRequestHandler<RegisterUserRequest, R
         await CreateUserAsync(u);
 
         await _userManager.AddToRolesAsync(u, request.Roles);
+
+        // Kimliksiz: yalnız yöntem (ServerAnalytics).
+        await _analytics.CaptureAsync("account_created",
+            new Dictionary<string, object?> { ["method"] = request.SignUpMethod }, cancellationToken);
 
         return new RegisterUserResponse()
         {

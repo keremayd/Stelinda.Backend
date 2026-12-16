@@ -76,6 +76,7 @@ public class AppleLoginCommandHandler : IRequestHandler<AppleLoginRequest, Apple
                 FirstName = name,
                 LastName = string.Empty,
                 Roles = new List<string> { "User" },
+                SignUpMethod = "apple",
             }, cancellationToken);
             user = registered.User!;
         }

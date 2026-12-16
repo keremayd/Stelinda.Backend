@@ -20,11 +20,16 @@ public class VerifyApplePurchaseCommandHandler : IRequestHandler<VerifyApplePurc
 {
     private readonly StelindaContext _context;
     private readonly AppleOptions _apple;
+    private readonly ServerAnalytics _analytics;
 
-    public VerifyApplePurchaseCommandHandler(IStelindaGenericRepository<User> userRepository, IOptions<AppleOptions> apple)
+    public VerifyApplePurchaseCommandHandler(
+        IStelindaGenericRepository<User> userRepository,
+        IOptions<AppleOptions> apple,
+        ServerAnalytics analytics)
     {
         _context = userRepository.GetDbContext();
         _apple = apple.Value;
+        _analytics = analytics;
     }
 
     public async Task<PremiumStatusResponse> Handle(VerifyApplePurchaseRequest request, CancellationToken cancellationToken)
@@ -33,9 +38,10 @@ public class VerifyApplePurchaseCommandHandler : IRequestHandler<VerifyApplePurc
         if (transaction == null) throw Invalid("imza");
 
         var utcNow = DateTime.UtcNow;
-        var (outcome, _, premiumUntil) = await ApplePremium.ApplyAsync(
+        var (outcome, _, premiumUntil, events) = await ApplePremium.ApplyAsync(
             _context, transaction.Value, _apple.ClientId, request.UserId, utcNow, cancellationToken);
         if (outcome != ApplePremium.Outcome.Applied) throw Invalid(outcome.ToString());
+        await _analytics.CaptureAsync(events, cancellationToken);
 
         return new PremiumStatusResponse
         {

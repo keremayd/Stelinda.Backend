@@ -31,6 +31,9 @@ public static class AppleSubscriptionSchemaHelper
 
                 CREATE INDEX IF NOT EXISTS ix_apple_subscription_user
                     ON apple_subscription (user_id);
+
+                ALTER TABLE apple_subscription
+                    ADD COLUMN IF NOT EXISTS in_trial boolean NULL;
                 """,
                 cancellationToken);
 

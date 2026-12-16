@@ -30,6 +30,12 @@ public class AppleSubscription
     [Column("revoked_at")]
     public DateTime? RevokedAt { get; set; }
 
+    /// Son işlem ücretsiz deneme mi (Apple `offerType` 1, tanıtım teklifi;
+    /// bizde tek tanıtım teklifi 1 haftalık deneme). 16 Ara 2026'dan önceki
+    /// kayıtlarda boş; ilk yenilemede dolar.
+    [Column("in_trial")]
+    public bool? InTrial { get; set; }
+
     [Column("updated_at")]
     public DateTime UpdatedAt { get; set; }
 }

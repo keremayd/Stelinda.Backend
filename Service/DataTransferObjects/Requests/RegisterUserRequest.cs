@@ -16,4 +16,9 @@ public class RegisterUserRequest: IRequest<RegisterUserResponse>
     public string? Email { get; set; }
     public string? PhoneNumber { get; set; }
     public ICollection<string> Roles { get; set; }
+
+    /// Kullanım analizi için hesabın nasıl açıldığı: email, google, apple.
+    /// İstemciden gelmez; çağıran yazar.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string SignUpMethod { get; set; } = "email";
 }

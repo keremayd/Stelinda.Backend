@@ -53,6 +53,12 @@ builder.Services.AddSingleton<Service.Helpers.AppleIdentityValidator>();
 // Hesap silinirken Apple'daki izni geri alır; anahtar appsettings.Local.json'da.
 builder.Services.AddSingleton<Service.Helpers.AppleTokenRevoker>();
 
+// Sunucudan PostHog'a kimliksiz kullanım analizi (hesap açılışı, abonelik,
+// günlük özet). Yalnız Cloud Run'da açık (Analytics__Enabled).
+builder.Services.Configure<AnalyticsOptions>(
+    builder.Configuration.GetSection(AnalyticsOptions.SectionName));
+builder.Services.AddSingleton<Service.Helpers.ServerAnalytics>();
+
 // CORS kalktı: API'yi tarayıcıdan çağıran bir istemci yok (uygulama ve
 // site); her kaynağa açık CORS gereksiz bir kapıydı.
 

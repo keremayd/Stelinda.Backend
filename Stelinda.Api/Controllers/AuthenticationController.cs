@@ -158,7 +158,7 @@ public class AuthenticationController : ControllerBase
             var name = DisplayNameRules.FromProvider(payload.GivenName, payload.Name);
             var slug = DisplayNameRules.Slug(name, payload.Email);
             
-            var registeredUser = await _mediator.Send(new RegisterUserRequest() { Email = payload.Email, UserName = slug, FirstName = name, LastName = string.Empty, UserNickname = slug , Roles = new List<string>(){"User"}});
+            var registeredUser = await _mediator.Send(new RegisterUserRequest() { Email = payload.Email, UserName = slug, FirstName = name, LastName = string.Empty, UserNickname = slug , Roles = new List<string>(){"User"}, SignUpMethod = "google" });
             
             // 2.3 Profil fotoğrafı Google'dan; yoksa ya da inmezse hesap
             // fotoğrafsız açılır (önceden 500 veriyordu, hesap yarım kalıyordu).

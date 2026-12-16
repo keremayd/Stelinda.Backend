@@ -54,10 +54,12 @@ if [[ "${1:-}" == "--secrets" ]]; then
   setting AwsOptions.AccessKey | put_secret aws-access-key
   setting AwsOptions.SecretKey | put_secret aws-secret-key
   put_secret apple-signin-key < "$(setting Apple.PrivateKeyPath)"
+  # Günlük özet ucunun anahtarı (Cloud Scheduler işi stelinda-daily-metrics).
+  setting Analytics.CronKey | put_secret analytics-cron-key
 
   # Cloud Run'ın kimliği (varsayılan Compute hesabı) gizli ayarları okuyabilsin.
   number="$("$GCLOUD" projects describe "$PROJECT" --format='value(projectNumber)')"
-  for name in db-connection jwt-secret aws-access-key aws-secret-key apple-signin-key; do
+  for name in db-connection jwt-secret aws-access-key aws-secret-key apple-signin-key analytics-cron-key; do
     "$GCLOUD" secrets add-iam-policy-binding "$name" --project "$PROJECT" \
       --member "serviceAccount:${number}-compute@developer.gserviceaccount.com" \
       --role roles/secretmanager.secretAccessor --quiet >/dev/null
@@ -86,8 +88,8 @@ cd "$ROOT"
   --cpu 1 \
   --memory 512Mi \
   --cpu-boost \
-  --set-env-vars "ASPNETCORE_ENVIRONMENT=Production,Apple__TeamId=${apple_team},Apple__KeyId=${apple_key_id},Apple__PrivateKeyPath=/secrets/apple/AuthKey.p8" \
-  --set-secrets "PostgresOptions__StelindaConnectionString=db-connection:latest,JwtOptions__SecretKey=jwt-secret:latest,AwsOptions__AccessKey=aws-access-key:latest,AwsOptions__SecretKey=aws-secret-key:latest,/secrets/apple/AuthKey.p8=apple-signin-key:latest" \
+  --set-env-vars "ASPNETCORE_ENVIRONMENT=Production,Apple__TeamId=${apple_team},Apple__KeyId=${apple_key_id},Apple__PrivateKeyPath=/secrets/apple/AuthKey.p8,Analytics__Enabled=true" \
+  --set-secrets "PostgresOptions__StelindaConnectionString=db-connection:latest,JwtOptions__SecretKey=jwt-secret:latest,AwsOptions__AccessKey=aws-access-key:latest,AwsOptions__SecretKey=aws-secret-key:latest,/secrets/apple/AuthKey.p8=apple-signin-key:latest,Analytics__CronKey=analytics-cron-key:latest" \
   --quiet
 
 "$GCLOUD" run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" \
