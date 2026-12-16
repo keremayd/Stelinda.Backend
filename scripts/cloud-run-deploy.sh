@@ -78,6 +78,10 @@ apple_team="$(setting Apple.TeamId)"
 apple_key_id="$(setting Apple.KeyId)"
 
 cd "$ROOT"
+# Windows'ta Git Bash "=/secrets/..." gibi değerleri Windows yoluna çeviriyor
+# (Apple__PrivateKeyPath "C:/Program Files/Git/secrets/..." oluyordu, 4–16 Ara
+# 2026). Bu argüman çevrilmesin; Mac ve Linux'ta değişkenin etkisi yok.
+MSYS2_ARG_CONV_EXCL="ASPNETCORE_ENVIRONMENT=" \
 "$GCLOUD" run deploy "$SERVICE" \
   --project "$PROJECT" \
   --region "$REGION" \
