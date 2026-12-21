@@ -74,7 +74,7 @@ public class CreateTokenCommandHandler : IRequestHandler<CreateTokenRequest, Cre
     /// döndürülmez: açılışta paralel giden istekler aynı anda yenileme yapıyor,
     /// döndürülseydi ilki dışındakiler reddedilip oturumu kapatırdı.
     /// </summary>
-    private const int RefreshTokenLifetimeDays = 60;
+    internal const int RefreshTokenLifetimeDays = 60;
 
     public static string GenerateRefreshToken()
     {

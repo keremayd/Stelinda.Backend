@@ -59,6 +59,10 @@ builder.Services.Configure<AnalyticsOptions>(
     builder.Configuration.GetSection(AnalyticsOptions.SectionName));
 builder.Services.AddSingleton<Service.Helpers.ServerAnalytics>();
 
+// Yönetim panelinin sayı ucu (stelinda.com/admin); anahtar boşsa uç kapalı.
+builder.Services.Configure<AdminDashboardOptions>(
+    builder.Configuration.GetSection(AdminDashboardOptions.SectionName));
+
 // CORS kalktı: API'yi tarayıcıdan çağıran bir istemci yok (uygulama ve
 // site); her kaynağa açık CORS gereksiz bir kapıydı.
 

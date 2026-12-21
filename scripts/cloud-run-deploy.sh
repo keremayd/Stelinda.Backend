@@ -4,6 +4,7 @@
 #
 #   scripts/cloud-run-deploy.sh            # yalnız yeni sürümü yayımla
 #   scripts/cloud-run-deploy.sh --secrets  # gizli ayarları da yükle/yenile
+#   scripts/cloud-run-deploy.sh --admin-key  # yalnız yönetim paneli anahtarını yükle
 #
 # Gizli ayarlar Secret Manager'da durur ve Cloud Run'a ortam değişkeni ya da
 # dosya olarak verilir. `--secrets` bunları Stelinda.Api/appsettings.Local.json
@@ -56,10 +57,12 @@ if [[ "${1:-}" == "--secrets" ]]; then
   put_secret apple-signin-key < "$(setting Apple.PrivateKeyPath)"
   # Günlük özet ucunun anahtarı (Cloud Scheduler işi stelinda-daily-metrics).
   setting Analytics.CronKey | put_secret analytics-cron-key
+  # Yönetim panelinin sayı ucu (stelinda.com/admin; Worker'da ADMIN_API_KEY).
+  setting AdminDashboard.Key | put_secret admin-dashboard-key
 
   # Cloud Run'ın kimliği (varsayılan Compute hesabı) gizli ayarları okuyabilsin.
   number="$("$GCLOUD" projects describe "$PROJECT" --format='value(projectNumber)')"
-  for name in db-connection jwt-secret aws-access-key aws-secret-key apple-signin-key analytics-cron-key; do
+  for name in db-connection jwt-secret aws-access-key aws-secret-key apple-signin-key analytics-cron-key admin-dashboard-key; do
     "$GCLOUD" secrets add-iam-policy-binding "$name" --project "$PROJECT" \
       --member "serviceAccount:${number}-compute@developer.gserviceaccount.com" \
       --role roles/secretmanager.secretAccessor --quiet >/dev/null
@@ -72,6 +75,14 @@ if [[ "${1:-}" == "--secrets" ]]; then
     --member "serviceAccount:${number}-compute@developer.gserviceaccount.com" \
     --role roles/run.builder --condition None --quiet >/dev/null
   echo "derleme hesabına Cloud Run Builder rolü verildi"
+fi
+
+# Yalnız yönetim paneli anahtarı (21 Ara 2026): öteki gizli ayarlara dokunmaz.
+if [[ "${1:-}" == "--admin-key" ]]; then
+  setting AdminDashboard.Key | put_secret admin-dashboard-key
+  number="$("$GCLOUD" projects describe "$PROJECT" --format='value(projectNumber)')"
+  "$GCLOUD" secrets add-iam-policy-binding admin-dashboard-key --project "$PROJECT"     --member "serviceAccount:${number}-compute@developer.gserviceaccount.com"     --role roles/secretmanager.secretAccessor --quiet >/dev/null
+  echo "Cloud Run yönetim paneli anahtarını okuyabilir"
 fi
 
 apple_team="$(setting Apple.TeamId)"
@@ -93,7 +104,7 @@ MSYS2_ARG_CONV_EXCL="ASPNETCORE_ENVIRONMENT=" \
   --memory 512Mi \
   --cpu-boost \
   --set-env-vars "ASPNETCORE_ENVIRONMENT=Production,Apple__TeamId=${apple_team},Apple__KeyId=${apple_key_id},Apple__PrivateKeyPath=/secrets/apple/AuthKey.p8,Analytics__Enabled=true" \
-  --set-secrets "PostgresOptions__StelindaConnectionString=db-connection:latest,JwtOptions__SecretKey=jwt-secret:latest,AwsOptions__AccessKey=aws-access-key:latest,AwsOptions__SecretKey=aws-secret-key:latest,/secrets/apple/AuthKey.p8=apple-signin-key:latest,Analytics__CronKey=analytics-cron-key:latest" \
+  --set-secrets "PostgresOptions__StelindaConnectionString=db-connection:latest,JwtOptions__SecretKey=jwt-secret:latest,AwsOptions__AccessKey=aws-access-key:latest,AwsOptions__SecretKey=aws-secret-key:latest,/secrets/apple/AuthKey.p8=apple-signin-key:latest,Analytics__CronKey=analytics-cron-key:latest,AdminDashboard__Key=admin-dashboard-key:latest" \
   --quiet
 
 "$GCLOUD" run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" \
