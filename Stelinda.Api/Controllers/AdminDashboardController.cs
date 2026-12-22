@@ -17,8 +17,9 @@ namespace Stelinda.Api.Controllers;
 ///
 /// Kimlik: JWT değil, `X-Stelinda-Admin-Key` başlığı
 /// (AdminDashboardOptions.Key, Secret Manager'da `admin-dashboard-key`).
-/// Anahtar yapılandırılmamışsa uç kapalıdır (503). Cevapta yalnız sayılar
-/// var, kişi bilgisi yok; önbelleğe alınmaz.
+/// Anahtar yapılandırılmamışsa uç kapalıdır (503). Cevapta sayılar ve
+/// 22 Ara 2026'dan beri kişi listeleri (yalnız görünen ad ve @kullanıcı adı)
+/// var; önbelleğe alınmaz.
 /// </summary>
 [ApiController]
 [AllowAnonymous]

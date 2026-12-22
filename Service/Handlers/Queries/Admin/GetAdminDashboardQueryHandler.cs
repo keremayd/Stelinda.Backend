@@ -11,8 +11,10 @@ using Service.Helpers;
 namespace Service.Handlers.Queries;
 
 /// Yönetim panelinin sayıları (21 Ara 2026, kullanıcı isteği). Yeni kolon
-/// yok, hepsi mevcut tablolardan (kullanıcı kararı); kişi bilgisi okunmaz,
-/// yalnız sayılır. Gün İstanbul saatine göre.
+/// yok, hepsi mevcut tablolardan (kullanıcı kararı). Gün İstanbul saatine göre.
+/// 22 Ara 2026'dan beri üç liste de var (kullanıcı isteği): premium üyeler,
+/// bugün kart oynayanlar ve en çok öğrenen 10 kişi. Kişiden yalnız görünen ad
+/// ve @kullanıcı adı okunur; e-posta ve kimlik cevaba girmez.
 ///
 /// Yaklaşık olanlar (panelde de yazıyor):
 /// - **Oynanan kart:** cevap başına kayıt yok. Bugün son doğru/artikel/yanlış
@@ -25,6 +27,13 @@ namespace Service.Handlers.Queries;
 ///   gün içinde oynayanlar.
 public class GetAdminDashboardQueryHandler : IRequestHandler<GetAdminDashboardRequest, AdminDashboardResponse>
 {
+    /// Kalan kart bu sayıya inince panel uyarır (kullanıcı: "son karta 10
+    /// kartı kalan"; bir deste 8 kart).
+    public const int LeaderWarnAt = 10;
+    public const int LeaderCount = 10;
+    /// Bugün oynayanlar listesinin en çok uzunluğu (cevap 15 sn'de bir iner).
+    public const int PlayersTodayLimit = 100;
+
     private readonly StelindaContext _context;
 
     public GetAdminDashboardQueryHandler(IStelindaGenericRepository<User> userRepository)
@@ -101,14 +110,26 @@ public class GetAdminDashboardQueryHandler : IRequestHandler<GetAdminDashboardRe
                 cancellationToken),
         };
 
-        response.Today.CardsPlayed = await learning
+        var playedPairs = learning
             .Where(l => l.LastCorrectDate >= todayStartUtc ||
                         (l.LastArticleAnsweredDate != null && l.LastArticleAnsweredDate >= todayStartUtc))
             .Select(l => new { l.UserId, l.KartyId })
             .Union(history
                 .Where(h => h.LastWrongDate >= todayStartUtc)
-                .Select(h => new { h.UserId, h.KartyId }))
-            .CountAsync(cancellationToken);
+                .Select(h => new { h.UserId, h.KartyId }));
+        response.Today.CardsPlayed = await playedPairs.CountAsync(cancellationToken);
+
+        // Oynanan kartın kişilere dağılımı: aynı çiftler, kişiye göre.
+        var players = await playedPairs
+            .GroupBy(p => p.UserId)
+            .Select(g => new { UserId = g.Key, Cards = g.Count() })
+            .ToListAsync(cancellationToken);
+        response.PlayersTodayCount = players.Count;
+        var topPlayers = players
+            .OrderByDescending(p => p.Cards)
+            .ThenBy(p => p.UserId, StringComparer.Ordinal)
+            .Take(PlayersTodayLimit)
+            .ToList();
 
         // Yenileme süresi her yenilemede şimdi + 60 gün yazılır; son bir saatte
         // yenilenenin süresi 60 gün eksi bir saatten ileride.
@@ -148,10 +169,91 @@ public class GetAdminDashboardQueryHandler : IRequestHandler<GetAdminDashboardRe
         var active = await _context.AppleSubscriptions.AsNoTracking()
             .Where(s => s.Environment == ApplePremium.ProductionEnvironment &&
                         s.RevokedAt == null && s.ExpiresAt > utcNow)
-            .Select(s => new { s.InTrial, s.ExpiresAt, s.UpdatedAt })
+            .Select(s => new { s.UserId, s.InTrial, s.ExpiresAt, s.UpdatedAt })
             .ToListAsync(cancellationToken);
         response.Totals.PremiumTrial = active.Count(s => ApplePremium.WasTrial(s.InTrial, s.ExpiresAt, s.UpdatedAt));
         response.Totals.PremiumPaid = active.Count - response.Totals.PremiumTrial;
+
+        // Premium sayısının listesi: aynı kural (premium süresi bitmemiş);
+        // türü kişinin en geç biten canlı App Store aboneliğinden.
+        var premiumRows = await _context.UserPremiums.AsNoTracking()
+            .Where(p => p.PremiumUntil != null && p.PremiumUntil > utcNow)
+            .Select(p => new { p.UserId, p.PremiumUntil })
+            .ToListAsync(cancellationToken);
+        var appleKind = active
+            .GroupBy(s => s.UserId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.OrderByDescending(s => s.ExpiresAt).First() is var s &&
+                     ApplePremium.WasTrial(s.InTrial, s.ExpiresAt, s.UpdatedAt) ? "trial" : "paid");
+
+        // En çok öğrenen 10 kişi: patikadaki kartlardan en az bir kez doğru
+        // bilinenler (profildeki "öğrendiği kelime" sayımı). Kalan kart azaldıkça
+        // yeni deste gerekir; uyarı için WarnAt'a inenler ayrıca sayılır.
+        var pathCards = _context.Karty.AsNoTracking().Where(k => k.UnitId != null);
+        var totalCards = await pathCards.CountAsync(cancellationToken);
+        var learnedPerUser = learning
+            .Where(l => l.CorrectCount > 0 && pathCards.Any(k => k.KartyId == l.KartyId))
+            .GroupBy(l => l.UserId)
+            .Select(g => new { UserId = g.Key, Learned = g.Count() });
+        var leaders = await learnedPerUser
+            .OrderByDescending(x => x.Learned)
+            .ThenBy(x => x.UserId)
+            .Take(LeaderCount)
+            .ToListAsync(cancellationToken);
+        var nearEndFrom = totalCards - LeaderWarnAt;
+        var nearEndCount = totalCards == 0
+            ? 0
+            : await learnedPerUser.CountAsync(x => x.Learned >= nearEndFrom, cancellationToken);
+
+        // Adlar tek sorguda: yalnız görünen ad ve @kullanıcı adı.
+        var ids = premiumRows.Select(p => p.UserId)
+            .Concat(topPlayers.Select(p => p.UserId))
+            .Concat(leaders.Select(l => l.UserId))
+            .Distinct()
+            .ToList();
+        Dictionary<string, (string Name, string Handle)> people = ids.Count == 0
+            ? new()
+            : (await _context.Users.AsNoTracking()
+                .Where(u => ids.Contains(u.Id))
+                .Select(u => new { u.Id, u.FirstName, u.UserNickname })
+                .ToListAsync(cancellationToken))
+            .ToDictionary(u => u.Id, u => ((u.FirstName ?? string.Empty).Trim(), u.UserNickname ?? string.Empty));
+        T Person<T>(string userId, T person) where T : AdminDashboardPerson
+        {
+            if (people.TryGetValue(userId, out var p))
+            {
+                person.Name = p.Name;
+                person.Handle = p.Handle;
+            }
+            return person;
+        }
+
+        response.PremiumUsers = premiumRows
+            .Select(p => Person(p.UserId, new AdminDashboardPremiumUser
+            {
+                Kind = appleKind.GetValueOrDefault(p.UserId, "other"),
+                Until = p.PremiumUntil,
+            }))
+            .OrderBy(p => p.Kind switch { "paid" => 0, "trial" => 1, _ => 2 })
+            .ThenBy(p => p.Until)
+            .ToList();
+        response.PlayersToday = topPlayers
+            .Select(p => Person(p.UserId, new AdminDashboardPlayer { Cards = p.Cards }))
+            .ToList();
+        response.Leaders = new AdminDashboardLeaders
+        {
+            TotalCards = totalCards,
+            WarnAt = LeaderWarnAt,
+            NearEndCount = nearEndCount,
+            Top = leaders
+                .Select(l => Person(l.UserId, new AdminDashboardLeader
+                {
+                    Learned = l.Learned,
+                    Remaining = Math.Max(0, totalCards - l.Learned),
+                }))
+                .ToList(),
+        };
 
         return response;
     }
