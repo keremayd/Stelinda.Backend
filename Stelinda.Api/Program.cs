@@ -63,6 +63,10 @@ builder.Services.AddSingleton<Service.Helpers.ServerAnalytics>();
 builder.Services.Configure<AdminDashboardOptions>(
     builder.Configuration.GetSection(AdminDashboardOptions.SectionName));
 
+// Uygulamanın en düşük sürümü (`GET api/app/version`); boşsa kimse engellenmez.
+builder.Services.Configure<AppVersionOptions>(
+    builder.Configuration.GetSection(AppVersionOptions.SectionName));
+
 // CORS kalktı: API'yi tarayıcıdan çağıran bir istemci yok (uygulama ve
 // site); her kaynağa açık CORS gereksiz bir kapıydı.
 
