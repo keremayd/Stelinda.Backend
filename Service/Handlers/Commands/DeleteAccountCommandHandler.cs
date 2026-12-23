@@ -91,7 +91,8 @@ public class DeleteAccountCommandHandler : IRequestHandler<DeleteAccountRequest,
 
         // Dosya deposu veritabanı işlemine katılamıyor; fotoğraflar hesap
         // silindikten sonra kaldırılır. Olmazsa hesap yine silinmiş sayılır,
-        // kalan dosya loga düşer.
+        // kalan dosya loga düşer. Fotoğraf yükleme 23 Ara 2026'da kalktı; bu
+        // adım kovada eski fotoğraflar kaldıkça gerekli.
         try
         {
             await _awsService.DeleteFolderAsync($"profile-photos/{userId}/");

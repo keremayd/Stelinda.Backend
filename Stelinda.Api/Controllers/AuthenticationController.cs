@@ -5,7 +5,6 @@ using AwsService.Abstractions;
 using Common.Enums;
 using Common.Exceptions;
 using Common.Extensions;
-using Common.Helper;
 using Google.Apis.Auth;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
@@ -16,7 +15,6 @@ using Service.DataTransferObjects.Requests.Authentication;
 using Service.DataTransferObjects.Responses;
 using Service.Handlers.Commands;
 using Service.Helpers;
-using Stelinda.Api.Media;
 
 namespace Stelinda.Api.Controllers;
 
@@ -45,32 +43,13 @@ public class AuthenticationController : ControllerBase
     }
 
     /// <summary>
-    /// Kayıtta gelen fotoğrafın üst sınırı. Uygulama kayıtta hazır
-    /// görsellerden birini yolluyor (3–5,5 MB); yükleme ucunun 5 MB'ı onları
-    /// reddederdi.
-    /// </summary>
-    private const long MaxRegisterPhotoBytes = 8 * 1024 * 1024;
-
-    /// <summary>
-    /// Kayıt oturumsuz çağrılır: fotoğraf isteğe bağlı, geldiyse kullanıcı
-    /// açılmadan önce denetlenir ve temizlenir (<see cref="ProfilePhotoSanitizer"/>).
-    /// Önceden her dosya, istemcinin söylediği uzantı ve türle saklanıyordu;
-    /// fotoğrafsız istek de 500 veriyordu.
+    /// Kayıt oturumsuz çağrılır; uygulama formu multipart gönderiyor. Profil
+    /// resmi yalnız avatar (23 Ara 2026): fotoğraf alınmaz, yeni hesaba
+    /// kimliğinden türeyen bir avatar düşer (<see cref="AvatarCatalog.DefaultFor"/>).
     /// </summary>
     [HttpPost("register")]
-    [RequestSizeLimit(MaxRegisterPhotoBytes + 64 * 1024)]
     public async Task<ActionResult<ApiResponse<RegisterUserResponse>>> RegisterUser([FromForm] RegisterUserWithPhotoRequest  request)
     {
-        ProfilePhotoSanitizer.Result? photo = null;
-        if (request.File is { Length: > 0 } file)
-        {
-            if (file.Length > MaxRegisterPhotoBytes)
-                return BadRequest(new ApiResponse<string> { Message = "Fotoğraf en çok 8 MB olabilir." });
-            photo = await ProfilePhotoSanitizer.SanitizeAsync(file, HttpContext.RequestAborted);
-            if (photo is null)
-                return BadRequest(new ApiResponse<string> { Message = "Yalnız JPEG ya da PNG fotoğraf yüklenebilir." });
-        }
-
         // Tek alan: görünen ad (4 Ara 2026). Eski uygulama soyadı da
         // gönderiyor; saklanmaz, ligde yalnız görünen ad görünür.
         var name = DisplayNameRules.Require(request.FirstName);
@@ -91,24 +70,14 @@ public class AuthenticationController : ControllerBase
         
         var response = await _mediator.Send(registerUserRequest);
 
-        var photoSignedUrl = string.Empty;
-        if (photo is not null)
-        {
-            var key = $"profile-photos/{response.User!.Id}/profile{photo.Extension}";
-            using (var stream = new MemoryStream(photo.Bytes, writable: false))
-            {
-                await _amazonService.UploadFileAsync(key, stream, photo.ContentType);
-            }
-            await _mediator.Send(new UploadPhotoByIdRequest() { Id = response.User!.Id, PhotoUrl = key });
-            photoSignedUrl = _amazonService.GeneratePreSignedUrl(key, BucketType.ProfilePhotos);
-        }
-
         return Ok(new ApiResponse<RegisterUserResponse>()
         {
             Data = new RegisterUserResponse()
             {
                 User = response.User,
-                SignedUrl = photoSignedUrl
+                // Uygulama kayıttan sonra giriş yapıp resmi oradan alıyor.
+                SignedUrl = _amazonService.GeneratePreSignedUrl(
+                    AvatarCatalog.DefaultFor(response.User!.Id), BucketType.ProfilePhotos)
             },
             Message = "User başarıyla oluşturuldu."
         });
@@ -119,8 +88,7 @@ public class AuthenticationController : ControllerBase
     {
         var validateUserResponse = await _mediator.Send(new ValidateUserRequest() { Email = request.Email, Password = request.Password });
 
-        // Google ve Apple girişleriyle aynı oturum; fotoğrafı olmayan hesapta
-        // adres boş döner (önceden boş anahtarı imzalamaya çalışıyordu).
+        // Google ve Apple girişleriyle aynı oturum.
         return Ok(new ApiResponse<AuthenticateResponse>()
         {
             Data = await SessionFor(validateUserResponse.User)
@@ -159,11 +127,9 @@ public class AuthenticationController : ControllerBase
             var slug = DisplayNameRules.Slug(name, payload.Email);
             
             var registeredUser = await _mediator.Send(new RegisterUserRequest() { Email = payload.Email, UserName = slug, FirstName = name, LastName = string.Empty, UserNickname = slug , Roles = new List<string>(){"User"}, SignUpMethod = "google" });
-            
-            // 2.3 Profil fotoğrafı Google'dan; yoksa ya da inmezse hesap
-            // fotoğrafsız açılır (önceden 500 veriyordu, hesap yarım kalıyordu).
-            await TryCopyGooglePhotoAsync(payload.Picture, registeredUser.User!.Id);
 
+            // Google hesabının fotoğrafı alınmaz (23 Ara 2026): profil resmi
+            // yalnız avatar, yeni hesaba varsayılan avatar düşer.
             getUserByEmailResponse.User = registeredUser.User;
         }
 
@@ -190,34 +156,9 @@ public class AuthenticationController : ControllerBase
     }
 
     /// <summary>
-    /// Sosyal girişlerin ortak sonu: sıralama, oturum anahtarları ve imzalı
-    /// fotoğraf adresi. Apple ile açılan hesabın fotoğrafı yok; Google ile de
-    /// girebildiği için (e-posta eşleşmesi) adres boşsa imzalanmaz.
+    /// Girişlerin ortak sonu: sıralama, oturum anahtarları ve imzalı profil
+    /// resmi adresi (avatar; premium avatar seçiliyse ve premium sürüyorsa o).
     /// </summary>
-    private async Task TryCopyGooglePhotoAsync(string? pictureUrl, string userId)
-    {
-        if (string.IsNullOrWhiteSpace(pictureUrl)) return;
-        try
-        {
-            await using var stream = await ImageHelper.DownloadImageFromUrlAsync(pictureUrl);
-            using var buffer = new MemoryStream();
-            await stream.CopyToAsync(buffer);
-            var photo = ProfilePhotoSanitizer.Sanitize(buffer.ToArray());
-            if (photo is null) return;
-
-            var key = $"profile-photos/{userId}/profile{photo.Extension}";
-            using (var upload = new MemoryStream(photo.Bytes, writable: false))
-            {
-                await _amazonService.UploadFileAsync(key, upload, photo.ContentType);
-            }
-            await _mediator.Send(new UploadPhotoByIdRequest() { Id = userId, PhotoUrl = key });
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
-        {
-            // Fotoğraf inmezse hesap fotoğrafsız kalır; baş harfler görünür.
-        }
-    }
-
     private async Task<AuthenticateResponse> SessionFor(Postgres.Models.User user)
     {
         var userRank = await _mediator.Send(new GetRankByUserIdRequest() { UserId = user.Id });
@@ -229,9 +170,11 @@ public class AuthenticationController : ControllerBase
             PopulateExp = true
         });
 
-        var photoSignedUrl = string.IsNullOrEmpty(user.ProfilePhoto)
-            ? string.Empty
-            : _amazonService.GeneratePreSignedUrl(user.ProfilePhoto, BucketType.ProfilePhotos);
+        // Seçimi olmayan hesaba varsayılan avatar düşer (22 Ara 2026; önceden
+        // adres boş dönüyor, baş harfler görünüyordu).
+        var avatar = await _mediator.Send(new GetAvatarStateRequest { UserId = user.Id });
+        var photoSignedUrl = _amazonService.GeneratePreSignedUrl(
+            avatar.CurrentKey, BucketType.ProfilePhotos);
 
         return new AuthenticateResponse
         {

@@ -1,8 +1,10 @@
-using System.ComponentModel.DataAnnotations;
-using Microsoft.AspNetCore.Http;
-
 namespace Service.DataTransferObjects.Requests.Authentication;
 
+/// <summary>
+/// Kayıt formu (multipart). Adı eskiden kalma: profil resmi 23 Ara 2026'dan
+/// beri yalnız avatar, dosya alanı kalktı; eski istemcinin gönderdiği dosya
+/// okunmaz.
+/// </summary>
 public class RegisterUserWithPhotoRequest
 {
     public string UserNickname { get; set; } = string.Empty;
@@ -13,5 +15,4 @@ public class RegisterUserWithPhotoRequest
     public string? Email { get; set; }
     public string? PhoneNumber { get; set; }
     public ICollection<string> Roles { get; set; }
-    public IFormFile? File { get; set; }
 }
