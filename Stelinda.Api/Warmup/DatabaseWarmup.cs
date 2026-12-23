@@ -123,6 +123,7 @@ public sealed class DatabaseWarmupService : BackgroundService
             await KartyLearningSchemaHelper.EnsureCreatedAsync(context, cancellationToken);
             await UserKartyHistorySchemaHelper.EnsureCreatedAsync(context, cancellationToken);
             await UserQuestClaimSchemaHelper.EnsureCreatedAsync(context, cancellationToken);
+            await UserAvatarSchemaHelper.EnsureCreatedAsync(context, cancellationToken);
 
             Console.WriteLine(
                 $"[warmup] done in {watch.ElapsedMilliseconds} ms (model {modelMs} ms, first query at {queryMs} ms)");

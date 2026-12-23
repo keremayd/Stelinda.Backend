@@ -105,4 +105,10 @@ public enum ErrorCode
 
     [Description("Görünen ad geçersiz! sebep = {0}")]
     DisplayNameInvalid = 4134,
+
+    [Description("Geçersiz avatar! anahtar = {0}")]
+    AvatarInvalid = 4135,
+
+    [Description("Bu avatar Premium üyelere özel! anahtar = {0}")]
+    AvatarPremiumRequired = 4136,
 }

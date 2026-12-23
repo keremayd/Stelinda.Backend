@@ -15,6 +15,24 @@ public class GetScoreWithLivesByIdResponse
     public string DisplayName { get; set; } = string.Empty;
 
     /// <summary>
+    /// Profil resminin nesne anahtarı: seçilen ya da varsayılan avatar
+    /// (<c>AvatarCatalog</c>; 23 Ara 2026'dan beri fotoğraf yok). Uygulama cihazdaki kopyayı
+    /// anahtar değişince tazeler (başka cihazda değişmiş, ya da hesap
+    /// avatarlardan önce açılmış olabilir).
+    /// </summary>
+    public string ProfilePhotoKey { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gösterilen resim premium avatar mı (premium sürüyor ve seçili). Yanıta
+    /// yazılmaz; avatar penceresi için sunucu içinde.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool HasPremiumAvatar { get; set; }
+
+    /// <summary>Profil resminin imzalı adresi.</summary>
+    public string ProfilePhotoUrl { get; set; } = string.Empty;
+
+    /// <summary>
     /// Eski zorluk termostatı. 4 Kas 2026'dan beri hiçbir şeyi belirlemiyor ve
     /// oynatılmıyor (içerik Karty Yolu üniteleriyle açılıyor); alan istemci
     /// modelleri kırılmasın diye duruyor. Kullanıcıya gösterilmez.

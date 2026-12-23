@@ -4,7 +4,6 @@ using Common.Enums;
 using Common.Exceptions;
 using Common.Extensions;
 using Stelinda.Api.Extensions;
-using Stelinda.Api.Media;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -267,6 +266,10 @@ public class UserController : ControllerBase
                 UserId = id,
                 UserNickname = getScoreByIdResponse.UserNickname,
                 DisplayName = getScoreByIdResponse.DisplayName,
+                ProfilePhotoKey = getScoreByIdResponse.ProfilePhotoKey,
+                ProfilePhotoUrl = string.IsNullOrEmpty(getScoreByIdResponse.ProfilePhotoKey)
+                    ? string.Empty
+                    : _amazonService.GeneratePreSignedUrl(getScoreByIdResponse.ProfilePhotoKey, BucketType.ProfilePhotos),
                 Score = getScoreByIdResponse.Score,
                 Experience = getScoreByIdResponse.Experience,
                 Lives = getLivesByIdResponse.Lives,
@@ -315,52 +318,66 @@ public class UserController : ControllerBase
         });
     }
     
-    /// <summary>Profil fotoğrafının üst sınırı; uygulama yüklemeden önce küçültür.</summary>
-    private const long MaxProfilePhotoBytes = 5 * 1024 * 1024;
-
     /// <summary>
-    /// Profil fotoğrafı yalnız hesabın sahibince yüklenir (OwnUserFilter).
-    /// Yalnız JPEG ve PNG, en çok 5 MB; içindeki üst veri (konum dahil)
-    /// saklanmadan önce silinir (<see cref="ProfilePhotoSanitizer"/>).
+    /// Avatar seçim penceresi: ücretsiz avatarlar imzalı adresleriyle ve şu
+    /// anki profil resmi. Yalnız token sahibi (OwnUserFilter).
     /// </summary>
-    [HttpPost("{id}/upload-profile-photo")]
-    [Consumes("multipart/form-data")]
-    [RequestSizeLimit(MaxProfilePhotoBytes + 64 * 1024)]
-    public async Task<ActionResult<ApiResponse<UploadUserFileResponse>>> UploadUserFile([FromRoute] string id, [FromForm] IFormFile file)
+    [HttpGet("{id}/avatars")]
+    public async Task<ActionResult<ApiResponse<AvatarListResponse>>> GetAvatars([FromRoute] string id)
     {
-        if (file == null || file.Length == 0)
-            return BadRequest(new ApiResponse<string> { Message = "Dosya boş." });
-        if (file.Length > MaxProfilePhotoBytes)
-            return BadRequest(new ApiResponse<string> { Message = "Fotoğraf en çok 5 MB olabilir." });
+        var state = await _mediator.Send(new GetAvatarStateRequest { UserId = id });
 
-        var image = await ProfilePhotoSanitizer.SanitizeAsync(file, HttpContext.RequestAborted);
-        if (image is null)
-            return BadRequest(new ApiResponse<string> { Message = "Yalnız JPEG ya da PNG fotoğraf yüklenebilir." });
-
-        var user = await _mediator.Send(new GetUserByIdRequest() { UserId = id });
-
-        var key = $"profile-photos/{id}/profile{image.Extension}";
-
-        using (var stream = new MemoryStream(image.Bytes, writable: false))
-        {
-            await _amazonService.UploadFileAsync(key, stream, image.ContentType);
-        }
-
-        await _mediator.Send(new UploadPhotoByIdRequest() { Id = user.UserId, PhotoUrl = key });
-
-        var photoSignedUrl = _amazonService.GeneratePreSignedUrl(key, BucketType.ProfilePhotos);
-        
-        return Ok(new ApiResponse<UploadUserFileResponse> 
-        { 
-            Data = new UploadUserFileResponse()
+        // Önce ücretsizler, sonra premium olanlar (pencerede ayrı satır).
+        var items = Service.Helpers.AvatarCatalog.FreeKeys
+            .Select(key => (key, premium: false))
+            .Concat(Service.Helpers.AvatarCatalog.PremiumKeys.Select(key => (key, premium: true)))
+            .Select(item => new AvatarItemResponse
             {
-                Id = user.UserId,
-                ProfilePhoto = key,
-                SignedUrl = photoSignedUrl
-            } 
+                Key = item.key,
+                Url = _amazonService.GeneratePreSignedUrl(item.key, BucketType.ProfilePhotos),
+                Premium = item.premium,
+            })
+            .ToList();
+
+        return Ok(new ApiResponse<AvatarListResponse>
+        {
+            Data = new AvatarListResponse
+            {
+                CurrentKey = state.CurrentKey,
+                IsPremiumUser = state.IsPremiumUser,
+                Items = items,
+            }
         });
     }
 
+    /// <summary>
+    /// Profil resmini hazır avatarlardan biri yapar. Profil resmi yalnız
+    /// avatar: fotoğraf yükleme ucu 23 Ara 2026'da kalktı.
+    /// </summary>
+    [HttpPut("{id}/avatar")]
+    public async Task<ActionResult<ApiResponse<UploadUserFileResponse>>> SetAvatar(
+        [FromRoute] string id,
+        [FromBody] SetAvatarBody body)
+    {
+        var response = await _mediator.Send(new SetAvatarRequest { UserId = id, Key = body.Key });
+
+        return Ok(new ApiResponse<UploadUserFileResponse>
+        {
+            Data = new UploadUserFileResponse
+            {
+                Id = id,
+                ProfilePhoto = response.Key,
+                SignedUrl = _amazonService.GeneratePreSignedUrl(response.Key, BucketType.ProfilePhotos),
+            }
+        });
+    }
+
+}
+
+/// <summary>Avatar gövdesi: <c>{"key": "avatars/v1/fox.webp"}</c>.</summary>
+public class SetAvatarBody
+{
+    public string Key { get; set; } = string.Empty;
 }
 
 /// <summary>Görünen ad gövdesi: <c>{"displayName": "Deniz"}</c>.</summary>

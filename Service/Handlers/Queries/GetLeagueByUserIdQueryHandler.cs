@@ -24,12 +24,15 @@ public class GetLeagueByUserIdQueryHandler : IRequestHandler<GetLeagueByUserIdRe
         _awsService = awsService;
     }
 
-    private string? _buildPhotoUrl(string? profilePhotoKey)
+    /// <summary>
+    /// Fotoğraf ya da seçilen avatar; ikisi de yoksa kullanıcının varsayılan
+    /// avatarı (22 Ara 2026; önceden adres boş, satırda baş harfler vardı).
+    /// </summary>
+    private string _buildPhotoUrl(
+        string? profilePhotoKey, IReadOnlyDictionary<string, string> premiumAvatars, string userId)
     {
-        if (string.IsNullOrWhiteSpace(profilePhotoKey)) return null;
-
         return _awsService.GeneratePreSignedUrl(
-            profilePhotoKey,
+            AvatarCatalog.KeyFor(profilePhotoKey, premiumAvatars.GetValueOrDefault(userId), userId),
             BucketType.ProfilePhotos);
     }
 
@@ -119,6 +122,7 @@ public class GetLeagueByUserIdQueryHandler : IRequestHandler<GetLeagueByUserIdRe
             .Where(u => userIds.Contains(u.Id))
             .Select(u => new { u.Id, u.FirstName, u.ProfilePhoto })
             .ToDictionaryAsync(u => u.Id, cancellationToken);
+        var premiumAvatars = await PremiumAvatars.ActiveAsync(_context, userIds, cancellationToken);
 
         var today = StreakRules.GetIstanbulDate(DateTime.UtcNow);
         var streaks = await _context.UserStreaks
@@ -147,7 +151,7 @@ public class GetLeagueByUserIdQueryHandler : IRequestHandler<GetLeagueByUserIdRe
                         : displayName,
                     Points = row.Points,
                     IsCurrentUser = row.UserId == userId,
-                    ProfilePhotoUrl = _buildPhotoUrl(name?.ProfilePhoto),
+                    ProfilePhotoUrl = _buildPhotoUrl(name?.ProfilePhoto, premiumAvatars, row.UserId),
                     StreakDays = liveStreaks.GetValueOrDefault(row.UserId),
                 };
             })
@@ -169,7 +173,7 @@ public class GetLeagueByUserIdQueryHandler : IRequestHandler<GetLeagueByUserIdRe
                     : currentDisplayName,
                 Points = leagueProgress.Points,
                 IsCurrentUser = true,
-                ProfilePhotoUrl = _buildPhotoUrl(currentUser?.ProfilePhoto),
+                ProfilePhotoUrl = _buildPhotoUrl(currentUser?.ProfilePhoto, premiumAvatars, userId),
                 StreakDays = liveStreaks.GetValueOrDefault(userId),
             });
         }

@@ -29,7 +29,7 @@ public class GetScoreByIdQueryHandler : IRequestHandler<GetScoreByIdRequest, Get
         await UserScoreSchemaHelper.EnsureCreatedAsync(_context, cancellationToken);
 
         var user = await _genericRepository.FirstAsync(u => u.Id == request.UserId,
-            user => new User() { Id = user.Id, FirstName = user.FirstName, UserScore = user.UserScore});
+            user => new User() { Id = user.Id, FirstName = user.FirstName, ProfilePhoto = user.ProfilePhoto, UserScore = user.UserScore});
 
         if (user is null)
         {
@@ -37,12 +37,16 @@ public class GetScoreByIdQueryHandler : IRequestHandler<GetScoreByIdRequest, Get
                 ErrorCode.NoDataInUsers.GetDescription(request.UserId), HttpStatusCode.BadRequest);
         }
 
+        var premiumAvatar = await PremiumAvatars.ActiveAsync(_context, user.Id, cancellationToken);
+
         return new GetScoreWithLivesByIdResponse()
         {
             UserId = user.Id,
             DisplayName = user.DisplayName,
             Score = user.UserScore.Score,
             Experience = user.UserScore.Experience,
+            ProfilePhotoKey = AvatarCatalog.KeyFor(user.ProfilePhoto, premiumAvatar, user.Id),
+            HasPremiumAvatar = premiumAvatar != null,
         };
     }
 }

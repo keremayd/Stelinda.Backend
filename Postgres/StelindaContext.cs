@@ -41,4 +41,5 @@ public class StelindaContext : IdentityDbContext<User>
     public DbSet<AppleSubscription> AppleSubscriptions { get; set; }
     public DbSet<UserPremium> UserPremiums { get; set; }
     public DbSet<UserSettings> UserSettings { get; set; }
+    public DbSet<UserAvatar> UserAvatars { get; set; }
 }
